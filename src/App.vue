@@ -47,6 +47,9 @@ export default {
       this.store.clearAll();
     },
   },
+  mounted() {
+    this.store.fetchTodos();
+  },
 };
 </script>
 <style>
