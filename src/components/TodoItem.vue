@@ -1,6 +1,6 @@
 <template>
-  <li class="list pending" @click="toggleStatus(todo.id)">
-    <input type="checkbox" :checked="todo.completedAt != null" />
+  <li class="list">
+    <input type="checkbox" :checked="todo.completedAt != null" @change="toggleStatus(todo.id)" />
     <span class="task">{{ todo.name }}</span>
     <i class="uil" :class="icon"></i>
   </li>

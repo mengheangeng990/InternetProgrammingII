@@ -1,7 +1,7 @@
 <template>
   <div class="input-field">
     <textarea
-      @keyup.enter.prevent="addTodo"
+      @keydown.enter.prevent="addTodo"
       ref="input"
       placeholder="Enter your new todo"
     ></textarea>
@@ -13,7 +13,7 @@ export default {
   methods: {
     addTodo(e) {
       this.$emit("added", e.target.value);
-      this.$refs.input.value = null;
+      this.$refs.input.value = "";
     },
   },
 };
