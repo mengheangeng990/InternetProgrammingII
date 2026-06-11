@@ -1,20 +1,24 @@
 <template>
   <div class="input-field">
     <textarea
+      v-model="text"
       @keydown.enter.prevent="addTodo"
-      ref="input"
       placeholder="Enter your new todo"
     ></textarea>
     <i class="uil uil-notes note-icon"></i>
   </div>
 </template>
-<script>
-export default {
-  methods: {
-    addTodo(e) {
-      this.$emit("added", e.target.value);
-      this.$refs.input.value = "";
-    },
-  },
-};
+
+<script setup>
+import { ref } from 'vue'
+
+const text = ref('')
+const emit = defineEmits(['added'])
+
+const addTodo = () => {
+  const value = text.value.trim()
+  if (!value) return
+  emit('added', value)
+  text.value = ''
+}
 </script>

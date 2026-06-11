@@ -1,10 +1,9 @@
 <template>
   <ul class="todoLists">
-    <template v-if="status == 'completed'">
+    <template v-if="status === 'completed'">
       <TodoItem
         v-for="todo of completedTasks"
         :key="todo.id"
-        icon="uil-adobe-alt"
         :todo="todo"
       />
     </template>
@@ -12,59 +11,25 @@
       <TodoItem
         v-for="todo of pendingTasks"
         :key="todo.id"
-        icon="uil-adobe-alt"
         :todo="todo"
       />
     </template>
   </ul>
 </template>
-<script>
-import { mapState } from "pinia";
-import TodoItem from "./TodoItem.vue";
-import { useTodoStore } from "../stores/todo";
 
-export default {
-  setup() {
-    const todoStore = useTodoStore();
-    return { todoStore };
-  },
-  name: "TodoList",
-  props: ["status"],
-  components: {
-    TodoItem,
-  },
-  data() {
-    return {
-      color: "red",
-    };
-  },
+<script setup>
+import { computed } from 'vue'
+import TodoItem from './TodoItem.vue'
+import { useTodoStore } from '@/stores/todo.store'
 
-  computed: {
-    ...mapState(useTodoStore, ["todos", "countTodos"]),
-    completedTasks() {
-      if (this.todos) {
-        return this.todos.filter(
-          (todo) => todo.completed || todo.completedAt != null
-        );
-      }
-      return [];
-    },
-    pendingTasks() {
-      if (this.todos) {
-        return this.todos.filter(
-          (todo) => !todo.completed && (todo.completedAt == null || todo.completedAt === "")
-        );
-      }
-      return [];
-    },
+const props = defineProps({
+  status: {
+    type: String,
+    required: true,
   },
-  watch: {
-    todos: {
-      immediate: true,
-      handler: function (dataChanged) {
-        console.log("todos are changed");
-      },
-    },
-  },
-};
+})
+
+const store = useTodoStore()
+const completedTasks = computed(() => store.todos.filter((todo) => todo.is_done))
+const pendingTasks = computed(() => store.todos.filter((todo) => !todo.is_done))
 </script>

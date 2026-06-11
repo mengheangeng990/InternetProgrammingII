@@ -1,97 +1,122 @@
-import { defineStore } from "pinia";
-import axios from "axios";
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { apolloClient } from '@/apollo/client'
+import { GET_TODOS, ADD_TODO, TOGGLE_TODO, DELETE_TODO, TODOS_SUB } from '@/graphql/todos'
 
-const API_BASE_URL = "http://localhost:3000";
+export const useTodoStore = defineStore('todo', () => {
+  const todos = ref([])
+  const loading = ref(false)
+  const error = ref(null)
+  let unsubscribeRealtime = null
 
-export const useTodoStore = defineStore("todo", {
-  state: () => ({
-    todos: [],
-  }),
-  getters: {
-    countTodos: (state) => state.todos.length,
-  },
-  actions: {
-    async fetchTodos() {
-      try {
-        const response = await axios.get('http://localhost:3100/tasks');
-        this.todos = response.data; // assuming the API returns an array of todos
-      } catch (error) {
-        console.error('Failed to fetch todos:', error);
-      }
-    },
-    async toggleStatus(id) {
-      try {
-        const todo = this.todos.find((t) => t.id === id);
-        if (!todo) return;
+  const countTodos = computed(() => todos.value.length)
 
-        const isCompleted = todo.completed || todo.completedAt != null;
+  async function fetchTodos() {
+    loading.value = true
+    error.value = null
+    try {
+      const { data } = await apolloClient.query({
+        query: GET_TODOS,
+        fetchPolicy: 'network-only',
+      })
+      todos.value = data.todos
+    } catch (e) {
+      error.value = e.message ?? 'Failed to load todos'
+    } finally {
+      loading.value = false
+    }
+  }
 
-        if (isCompleted) {
-          await axios.patch(`${API_BASE_URL}/tasks/${id}/pending`);
-          todo.completed = false;
-          todo.completedAt = null;
-        } else {
-          await axios.patch(`${API_BASE_URL}/tasks/${id}/done`);
-          todo.completed = true;
-          todo.completedAt = new Date().toISOString();
-        }
-      } catch (error) {
-        console.error("Failed to toggle task status:", error);
-      }
-    },
-    async addTodo(todoData) {
-      // Add locally first so UI updates immediately (useful when backend is down)
-      const localTodo = {
-        id: Date.now(),
-        name: todoData.name || todoData,
-        completed: false,
-        completedAt: null,
-      };
-      this.todos.push(localTodo);
+  async function addTodo(title) {
+    const clean = title.trim()
+    if (!clean) return
 
-      try {
-        const response = await axios.post(`${API_BASE_URL}/tasks`, {
-          name: localTodo.name,
-          description: todoData.description || "description",
-          user: todoData.user || { id: 1 },
-        });
+    try {
+      await apolloClient.mutate({
+        mutation: ADD_TODO,
+        variables: { title: clean },
+      })
+      await fetchTodos()
+    } catch (e) {
+      console.error('Failed to add todo:', e)
+    }
+  }
 
-        // Replace local temp record with server record (if provided)
-        const index = this.todos.findIndex((t) => t.id === localTodo.id);
-        if (index >= 0) {
-          this.todos.splice(index, 1, response.data);
-        }
-      } catch (error) {
-        console.error("Failed to add todo (server):", error);
-        // Keep local todo so user still sees it
-      }
-    },
-    async deleteTodo(id) {
-      try {
-        await axios.delete(`${API_BASE_URL}/tasks/${id}`);
-        const index = this.todos.findIndex((t) => t.id === id);
-        if (index >= 0) {
-          this.todos.splice(index, 1);
-        }
-      } catch (error) {
-        console.error("Failed to delete todo:", error);
-      }
-    },
-    async clearAll() {
-      // Clear each task on the server (for APIs that do not support bulk delete)
-      const ids = this.todos.map((t) => t.id).filter(Boolean);
+  async function toggleTodo(todo) {
+    try {
+      await apolloClient.mutate({
+        mutation: TOGGLE_TODO,
+        variables: { id: todo.id, done: !todo.is_done },
+      })
+      await fetchTodos()
+    } catch (e) {
+      console.error('Failed to toggle todo:', e)
+    }
+  }
+
+  async function deleteTodo(id) {
+    try {
+      await apolloClient.mutate({
+        mutation: DELETE_TODO,
+        variables: { id },
+      })
+      await fetchTodos()
+    } catch (e) {
+      console.error('Failed to delete todo:', e)
+    }
+  }
+
+  async function clearAll() {
+    const ids = todos.value.map((todo) => todo.id)
+    try {
       await Promise.all(
         ids.map((id) =>
-          axios
-            .delete(`${API_BASE_URL}/tasks/${id}`)
-            .catch((error) => {
-              console.warn(`Failed to delete task ${id}:`, error);
-            })
+          apolloClient.mutate({
+            mutation: DELETE_TODO,
+            variables: { id },
+          })
         )
-      );
+      )
+      todos.value = []
+    } catch (e) {
+      console.error('Failed to clear todos:', e)
+    }
+  }
 
-      // Always clear local cache so UI updates immediately.
-      this.todos = [];
-    },
-  },
-});
+  function startRealtime() {
+    if (unsubscribeRealtime) return
+
+    const observable = apolloClient.subscribe({ query: TODOS_SUB })
+    const subscription = observable.subscribe({
+      next({ data }) {
+        if (data?.todos) todos.value = data.todos
+      },
+      error(err) {
+        console.error('Subscription error', err)
+      },
+    })
+
+    unsubscribeRealtime = () => subscription.unsubscribe()
+  }
+
+  function stopRealtime() {
+    if (unsubscribeRealtime) {
+      unsubscribeRealtime()
+      unsubscribeRealtime = null
+    }
+  }
+
+  return {
+    todos,
+    loading,
+    error,
+    countTodos,
+    fetchTodos,
+    addTodo,
+    toggleTodo,
+    deleteTodo,
+    clearAll,
+    startRealtime,
+    stopRealtime,
+  }
+})
